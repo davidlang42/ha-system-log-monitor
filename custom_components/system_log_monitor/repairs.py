@@ -8,9 +8,43 @@ import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+)
+from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from .const import CONF_IGNORED_ISSUES, DOMAIN
+
+
+async def _async_get_issue_tracker_url(hass: HomeAssistant, source: str) -> str:
+    """Resolve the issue tracker URL for a log source path or logger name."""
+    normalized = source.replace("/", ".")
+    domain = None
+
+    if "custom_components." in normalized:
+        parts = normalized.split("custom_components.")[1].split(".")
+        domain = parts[0] if parts else None
+    elif "homeassistant.components." in normalized:
+        parts = normalized.split("homeassistant.components.")[1].split(".")
+        domain = parts[0] if parts else None
+    elif normalized and normalized != "unknown":
+        domain = normalized.split(".")[0]
+
+    if domain:
+        try:
+            integration = await async_get_integration(hass, domain)
+            if integration.issue_tracker:
+                return integration.issue_tracker
+            if not integration.is_built_in and integration.documentation:
+                return integration.documentation
+            if integration.is_built_in:
+                return "https://github.com/home-assistant/core/issues/new"
+        except IntegrationNotFound:
+            pass
+
+    return "https://github.com/issues/new"
 
 
 class SystemLogRepairFlow(RepairsFlow):
@@ -91,20 +125,23 @@ class SystemLogRepairFlow(RepairsFlow):
     async def async_step_github(
         self, user_input: dict[str, Any] | None = None
     ) -> RepairsFlowResult:
-        """Secondary step with GitHub issue link and log details."""
+        """Secondary step with the responsible repository's GitHub issue link."""
         if user_input is not None:
             ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
             return self.async_create_entry(title="", data={})
 
         issue_entry = ir.async_get(self.hass).issues.get((DOMAIN, self.issue_id))
         data = issue_entry.data if issue_entry and issue_entry.data else {}
+        domain = data.get("domain", "unknown")
+
+        github_url = await _async_get_issue_tracker_url(self.hass, domain)
 
         return self.async_show_form(
             step_id="github",
             data_schema=vol.Schema({}),
             description_placeholders={
                 "message": data.get("message", "No log details available."),
-                "github_url": "https://github.com/issues/new",
+                "github_url": github_url,
             },
         )
 
