@@ -34,7 +34,7 @@
         "step": {
           "init": {
             "title": "Log Notice: {domain}",
-            "description": "### Log Message Details:\n```text\n{message}\n```\n\n**Quick Links:**\n* [View System Logs]({logs_url})\n\nSelect how you want to handle this reported issue:",
+            "description": "### Log Message Details:\n`{message}`\n\n**Quick Links:**\n* [View System Logs]({logs_url})\n\nSelect how you want to handle this reported issue:",
             "data": {
               "action_choice": "Action"
             }
